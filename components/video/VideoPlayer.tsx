@@ -173,7 +173,7 @@ export default function VideoPlayer() {
   return (
     <div
       ref={containerRef}
-      className="video-container flex-1 group"
+      className="video-container flex-1 group w-full h-full"
       onMouseMove={handleMouseMove}
       onMouseLeave={() => isPlaying && setShowControls(false)}
     >
@@ -181,7 +181,8 @@ export default function VideoPlayer() {
       <video
         ref={videoRef}
         src={video.url}
-        className="max-w-full max-h-full"
+        className="max-w-full max-h-full w-auto h-auto object-contain"
+        style={video.metadata?.width && video.metadata?.height ? { aspectRatio: `${video.metadata.width} / ${video.metadata.height}` } : undefined}
         onClick={() => setIsPlaying(!isPlaying)}
         preload="metadata"
         playsInline

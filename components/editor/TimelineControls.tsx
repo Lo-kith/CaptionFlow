@@ -1,8 +1,13 @@
 'use client'
 
-import { ZoomIn, ZoomOut, Scissors, Undo2, Redo2 } from 'lucide-react'
+import { ZoomIn, ZoomOut, Scissors, Undo2, Redo2, Maximize2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { formatTimeShort } from '@/lib/subtitles/utils'
+import { useCallback } from 'react'
+
+const MIN_ZOOM = 20
+const MAX_ZOOM = 500
+const TIMELINE_PADDING = 40
 
 export default function TimelineControls() {
   const {
@@ -18,6 +23,17 @@ export default function TimelineControls() {
     historyIndex,
     history,
   } = useEditorStore()
+
+  const fitToWidth = useCallback(() => {
+    const container = document.querySelector('.timeline-container') as HTMLElement | null
+    if (!container || !duration || duration <= 0) return
+    const viewportWidth = container.clientWidth
+    if (viewportWidth <= 0) return
+    const targetZoom = (viewportWidth - TIMELINE_PADDING) / duration
+    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, targetZoom))
+    setZoom(clamped)
+    container.scrollLeft = 0
+  }, [duration, setZoom])
 
   const canUndo = historyIndex > 0
   const canRedo = historyIndex < history.length - 1
@@ -82,6 +98,14 @@ export default function TimelineControls() {
 
       {/* Right: zoom */}
       <div className="flex items-center gap-2">
+        <button
+          className="btn btn-ghost p-1.5"
+          onClick={fitToWidth}
+          aria-label="Fit to width"
+          title="Fit to width"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
         <button
           className="btn btn-ghost p-1.5"
           onClick={() => setZoom(zoom / 1.5)}

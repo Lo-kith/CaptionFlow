@@ -6,6 +6,7 @@ import {
   useEffect,
   useState,
   useMemo,
+  useLayoutEffect,
 } from 'react'
 import { useEditorStore } from '@/store/editorStore'
 import { SubtitleSegment } from '@/types/subtitle'
@@ -14,6 +15,9 @@ import clsx from 'clsx'
 
 const MIN_DURATION = 0.1
 const RULER_HEIGHT = 28
+const MIN_ZOOM = 20
+const MAX_ZOOM = 500
+const TIMELINE_PADDING = 40
 
 interface DragState {
   type: 'move' | 'resize-left' | 'resize-right'
@@ -35,12 +39,15 @@ export default function Timeline() {
     setIsPlaying,
     selectSubtitle,
     updateSubtitle,
+    setZoom,
   } = useEditorStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
   const animFrameRef = useRef<number>(0)
   const [draggedId, setDraggedId] = useState<string | null>(null)
+  const hasFitRef = useRef(false)
+  const lastDurationRef = useRef(0)
 
   const sorted = sortSubtitles(subtitles)
   const activeSubtitle = getActiveSubtitle(subtitles, currentTime)
@@ -49,7 +56,7 @@ export default function Timeline() {
   const pps = zoom
 
   // Total width of the timeline content
-  const totalWidth = Math.max(duration * pps + 120, 800)
+  const totalWidth = Math.max(duration * pps + TIMELINE_PADDING, 800)
 
   // ─── Ruler marks ─────────────────────────────────────────────────────────
   const rulerMarks = useMemo(() => {
@@ -73,10 +80,52 @@ export default function Timeline() {
     return marks
   }, [duration, zoom])
 
+  // ─── Fit to width on load ────────────────────────────────────────────────
+  const fitToWidth = useCallback(() => {
+    const container = containerRef.current
+    if (!container || !duration || duration <= 0) return
+    const viewportWidth = container.clientWidth
+    if (viewportWidth <= 0) return
+    const fitZoom = (viewportWidth - TIMELINE_PADDING) / (duration * 1) // compute with base pps factor
+    // fitZoom is effectively (viewportWidth - padding) / duration if pps==zoom, wait - pps = zoom, so zoom = (viewportWidth - padding)/duration
+    const targetZoom = (viewportWidth - TIMELINE_PADDING) / duration
+    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, targetZoom))
+    setZoom(clamped)
+    container.scrollLeft = 0
+  }, [duration, setZoom])
+
+  useLayoutEffect(() => {
+    if (duration > 0 && duration !== lastDurationRef.current) {
+      lastDurationRef.current = duration
+      hasFitRef.current = false
+    }
+    if (duration > 0 && !hasFitRef.current) {
+      // Try to fit after layout
+      const container = containerRef.current
+      if (container && container.clientWidth > 0) {
+        fitToWidth()
+        hasFitRef.current = true
+      }
+    }
+  }, [duration, fitToWidth])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const ro = new ResizeObserver(() => {
+      if (duration > 0 && !hasFitRef.current && container.clientWidth > 0) {
+        fitToWidth()
+        hasFitRef.current = true
+      }
+    })
+    ro.observe(container)
+    return () => ro.disconnect()
+  }, [duration, fitToWidth])
+
   // ─── Playhead ─────────────────────────────────────────────────────────────
   const playheadX = currentTime * pps
 
-  // Auto-scroll playhead into view
+  // Auto-scroll playhead into view (only during playback)
   useEffect(() => {
     if (!isPlaying || !containerRef.current) return
     const container = containerRef.current
