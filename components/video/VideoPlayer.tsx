@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { getActiveSubtitle, formatTimeShort } from '@/lib/subtitles/utils'
-import { SubtitleStyle } from '@/types/subtitle'
+import AnimatedCaption from '@/components/caption/AnimatedCaption'
 import clsx from 'clsx'
 
 const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2]
@@ -160,8 +160,6 @@ export default function VideoPlayer() {
   const duration = videoRef.current?.duration ?? 0
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0
 
-  const subtitleStyle = buildSubtitleStyle(style)
-
   if (!video) {
     return (
       <div className="video-container flex-1 flex items-center justify-center">
@@ -200,7 +198,13 @@ export default function VideoPlayer() {
             maxWidth: `${style.maxWidth}%`,
           }}
         >
-          <span style={subtitleStyle}>{activeSubtitle.text}</span>
+          <AnimatedCaption
+            subtitle={activeSubtitle}
+            style={style}
+            currentTime={currentTime}
+            isPlaying={isPlaying}
+            videoRef={videoRef}
+          />
         </div>
       )}
 
@@ -333,32 +337,4 @@ export default function VideoPlayer() {
       </div>
     </div>
   )
-}
-
-function buildSubtitleStyle(style: SubtitleStyle): React.CSSProperties {
-  const bgAlpha = Math.round(style.backgroundOpacity * 2.55)
-    .toString(16)
-    .padStart(2, '0')
-  const hexToRgba = (hex: string, alpha: number) => {
-    const r = parseInt(hex.slice(1, 3), 16)
-    const g = parseInt(hex.slice(3, 5), 16)
-    const b = parseInt(hex.slice(5, 7), 16)
-    return `rgba(${r}, ${g}, ${b}, ${alpha / 100})`
-  }
-
-  return {
-    display: 'inline-block',
-    fontFamily: style.fontFamily,
-    fontSize: `${style.fontSize}px`,
-    fontWeight: style.fontWeight,
-    color: style.color,
-    backgroundColor: hexToRgba(style.backgroundColor, style.backgroundOpacity),
-    textAlign: style.textAlign,
-    padding: '4px 10px',
-    borderRadius: '3px',
-    textShadow: style.outline
-      ? `1px 1px 2px ${style.outlineColor}, -1px -1px 2px ${style.outlineColor}`
-      : undefined,
-    lineHeight: 1.4,
-  }
 }

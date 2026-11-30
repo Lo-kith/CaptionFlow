@@ -1,165 +1,154 @@
 'use client'
 
 import {
-  useRef,
   useCallback,
   useEffect,
-  useState,
-  useMemo,
   useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
 } from 'react'
 import { useEditorStore } from '@/store/editorStore'
 import { SubtitleSegment } from '@/types/subtitle'
 import { getActiveSubtitle, clamp, sortSubtitles } from '@/lib/subtitles/utils'
+import {
+  calculateTimelineWidth,
+  formatRulerLabel,
+  getRulerStep,
+} from '@/lib/timeline/geometry'
 import clsx from 'clsx'
 
 const MIN_DURATION = 0.1
-const RULER_HEIGHT = 28
-const MIN_ZOOM = 20
-const MAX_ZOOM = 500
-const TIMELINE_PADDING = 40
 
 interface DragState {
   type: 'move' | 'resize-left' | 'resize-right'
   subtitleId: string
-  startX: number
+  /** Time under the pointer when the drag started (accounts for scroll). */
+  grabTime: number
   originalStart: number
   originalEnd: number
 }
 
+interface RulerMark {
+  time: number
+  label: string
+  isMajor: boolean
+}
+
 export default function Timeline() {
-  const {
-    subtitles,
-    duration,
-    currentTime,
-    zoom,
-    selectedSubtitleId,
-    isPlaying,
-    setCurrentTime,
-    setIsPlaying,
-    selectSubtitle,
-    updateSubtitle,
-    setZoom,
-  } = useEditorStore()
+  const subtitles = useEditorStore((state) => state.subtitles)
+  const duration = useEditorStore((state) => state.duration)
+  const currentTime = useEditorStore((state) => state.currentTime)
+  const zoom = useEditorStore((state) => state.zoom)
+  const viewportWidth = useEditorStore((state) => state.timelineViewportWidth)
+  const selectedSubtitleId = useEditorStore((state) => state.selectedSubtitleId)
+  const isPlaying = useEditorStore((state) => state.isPlaying)
+  const setCurrentTime = useEditorStore((state) => state.setCurrentTime)
+  const setIsPlaying = useEditorStore((state) => state.setIsPlaying)
+  const selectSubtitle = useEditorStore((state) => state.selectSubtitle)
+  const updateSubtitle = useEditorStore((state) => state.updateSubtitle)
+  const setTimelineViewportWidth = useEditorStore((state) => state.setTimelineViewportWidth)
+  const fitTimelineToWidth = useEditorStore((state) => state.fitTimelineToWidth)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const dragRef = useRef<DragState | null>(null)
   const animFrameRef = useRef<number>(0)
+  const suppressClickUntilRef = useRef(0)
+  const fittedDurationRef = useRef(0)
   const [draggedId, setDraggedId] = useState<string | null>(null)
-  const hasFitRef = useRef(false)
-  const lastDurationRef = useRef(0)
+  const [scrollLeft, setScrollLeft] = useState(0)
 
-  const sorted = sortSubtitles(subtitles)
-  const activeSubtitle = getActiveSubtitle(subtitles, currentTime)
+  const sorted = useMemo(() => sortSubtitles(subtitles), [subtitles])
+  const activeSubtitle = useMemo(
+    () => getActiveSubtitle(subtitles, currentTime),
+    [subtitles, currentTime]
+  )
 
-  // Pixels per second
+  // Pixels per second is the single scale used by ruler, clips and playhead.
   const pps = zoom
+  const totalWidth = calculateTimelineWidth(duration, pps, viewportWidth)
+  const playheadX = clamp(currentTime * pps, 0, totalWidth)
 
-  // Total width of the timeline content
-  const totalWidth = Math.max(duration * pps + TIMELINE_PADDING, 800)
-
-  // ─── Ruler marks ─────────────────────────────────────────────────────────
-  const rulerMarks = useMemo(() => {
-    const marks: { time: number; label: string; isMajor: boolean }[] = []
-    if (!duration) return marks
-
-    // Choose step based on zoom
-    let stepSec = 1
-    if (zoom < 30) stepSec = 10
-    else if (zoom < 60) stepSec = 5
-    else if (zoom < 120) stepSec = 2
-    else if (zoom >= 200) stepSec = 0.5
-
-    for (let t = 0; t <= duration; t += stepSec) {
-      const isMajor = stepSec >= 1 || Math.round(t) === t
-      const mins = Math.floor(t / 60)
-      const secs = (t % 60).toFixed(stepSec < 1 ? 1 : 0)
-      const label = `${String(mins).padStart(2, '0')}:${String(secs).padStart(stepSec < 1 ? 4 : 2, '0')}`
-      marks.push({ time: t, label, isMajor })
-    }
-    return marks
-  }, [duration, zoom])
-
-  // ─── Fit to width on load ────────────────────────────────────────────────
-  const fitToWidth = useCallback(() => {
-    const container = containerRef.current
-    if (!container || !duration || duration <= 0) return
-    const viewportWidth = container.clientWidth
-    if (viewportWidth <= 0) return
-    const fitZoom = (viewportWidth - TIMELINE_PADDING) / (duration * 1) // compute with base pps factor
-    // fitZoom is effectively (viewportWidth - padding) / duration if pps==zoom, wait - pps = zoom, so zoom = (viewportWidth - padding)/duration
-    const targetZoom = (viewportWidth - TIMELINE_PADDING) / duration
-    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, targetZoom))
-    setZoom(clamped)
-    container.scrollLeft = 0
-  }, [duration, setZoom])
-
-  useLayoutEffect(() => {
-    if (duration > 0 && duration !== lastDurationRef.current) {
-      lastDurationRef.current = duration
-      hasFitRef.current = false
-    }
-    if (duration > 0 && !hasFitRef.current) {
-      // Try to fit after layout
-      const container = containerRef.current
-      if (container && container.clientWidth > 0) {
-        fitToWidth()
-        hasFitRef.current = true
-      }
-    }
-  }, [duration, fitToWidth])
-
+  // ─── Measure the real viewport (sidebar resizes / window resizes) ──────────
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
-    const ro = new ResizeObserver(() => {
-      if (duration > 0 && !hasFitRef.current && container.clientWidth > 0) {
-        fitToWidth()
-        hasFitRef.current = true
-      }
-    })
-    ro.observe(container)
-    return () => ro.disconnect()
-  }, [duration, fitToWidth])
 
-  // ─── Playhead ─────────────────────────────────────────────────────────────
-  const playheadX = currentTime * pps
+    const measure = () => setTimelineViewportWidth(container.clientWidth)
+    measure()
 
-  // Auto-scroll playhead into view (only during playback)
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [setTimelineViewportWidth])
+
+  // Fit once per loaded video; subsequent resizes keep the user's zoom.
+  useLayoutEffect(() => {
+    if (duration <= 0 || viewportWidth <= 0) return
+    if (fittedDurationRef.current === duration) return
+    fittedDurationRef.current = duration
+    fitTimelineToWidth()
+    if (containerRef.current) containerRef.current.scrollLeft = 0
+  }, [duration, viewportWidth, fitTimelineToWidth])
+
+  // ─── Ruler marks (virtualised: only marks inside the visible window) ───────
+  const step = getRulerStep(pps)
+  const marks = useMemo<RulerMark[]>(() => {
+    if (duration <= 0) return []
+
+    const visibleStart = scrollLeft / pps
+    const visibleEnd = (scrollLeft + Math.max(viewportWidth, 1)) / pps
+    const first = Math.max(0, Math.floor(visibleStart / step) * step)
+    const last = Math.min(duration, visibleEnd + step)
+
+    const result: RulerMark[] = []
+    for (let t = first; t <= last + 1e-9; t += step) {
+      const time = Number(t.toFixed(3))
+      const isMajor = step >= 1 || Math.round(time) === time
+      result.push({ time, label: formatRulerLabel(time, step), isMajor })
+    }
+    return result
+  }, [duration, pps, scrollLeft, step, viewportWidth])
+
+  // ─── Playhead follows playback without fighting user scroll ───────────────
   useEffect(() => {
-    if (!isPlaying || !containerRef.current) return
     const container = containerRef.current
+    if (!isPlaying || !container) return
+
     const margin = 80
     if (
       playheadX < container.scrollLeft + margin ||
       playheadX > container.scrollLeft + container.clientWidth - margin
     ) {
-      container.scrollLeft = playheadX - container.clientWidth / 2
+      container.scrollLeft = Math.max(0, playheadX - container.clientWidth / 2)
     }
-  }, [playheadX, isPlaying])
+  }, [isPlaying, playheadX])
 
-  // ─── Timeline click → seek ────────────────────────────────────────────────
-  const handleTimelineClick = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (dragRef.current) return
+  // ─── Pointer → time uses live scroll offset and actual zoom ────────────────
+  const pointerTime = useCallback(
+    (clientX: number) => {
       const container = containerRef.current
-      if (!container) return
+      if (!container) return 0
       const rect = container.getBoundingClientRect()
-      const x = e.clientX - rect.left + container.scrollLeft
-      const time = clamp(x / pps, 0, duration)
-      setCurrentTime(time)
-      if (isPlaying) setIsPlaying(false)
+      const x = clientX - rect.left + container.scrollLeft
+      return clamp(x / pps, 0, duration || 0)
     },
-    [pps, duration, setCurrentTime, isPlaying, setIsPlaying]
+    [duration, pps]
   )
 
-  // ─── Drag logic ───────────────────────────────────────────────────────────
+  const handleTimelineClick = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      // A drag ends with a click event; never treat that as a seek.
+      if (performance.now() < suppressClickUntilRef.current || dragRef.current) return
+      setCurrentTime(pointerTime(e.clientX))
+      if (isPlaying) setIsPlaying(false)
+    },
+    [isPlaying, pointerTime, setCurrentTime, setIsPlaying]
+  )
+
+  // ─── Drag / resize ────────────────────────────────────────────────────────
   const startDrag = useCallback(
-    (
-      e: React.MouseEvent,
-      subtitle: SubtitleSegment,
-      type: DragState['type']
-    ) => {
+    (e: React.MouseEvent, subtitle: SubtitleSegment, type: DragState['type']) => {
       e.stopPropagation()
       e.preventDefault()
       selectSubtitle(subtitle.id)
@@ -167,14 +156,22 @@ export default function Timeline() {
       dragRef.current = {
         type,
         subtitleId: subtitle.id,
-        startX: e.clientX,
+        grabTime: pointerTime(e.clientX),
         originalStart: subtitle.start,
         originalEnd: subtitle.end,
       }
       setDraggedId(subtitle.id)
     },
-    [selectSubtitle]
+    [pointerTime, selectSubtitle]
   )
+
+  const endDrag = useCallback(() => {
+    if (!dragRef.current) return
+    cancelAnimationFrame(animFrameRef.current)
+    dragRef.current = null
+    suppressClickUntilRef.current = performance.now() + 300
+    setDraggedId(null)
+  }, [])
 
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
@@ -183,51 +180,44 @@ export default function Timeline() {
 
       cancelAnimationFrame(animFrameRef.current)
       animFrameRef.current = requestAnimationFrame(() => {
-        const dx = e.clientX - drag.startX
-        const dt = dx / pps
-
         const sub = subtitles.find((s) => s.id === drag.subtitleId)
         if (!sub) return
 
+        const delta = pointerTime(e.clientX) - drag.grabTime
         let newStart = drag.originalStart
         let newEnd = drag.originalEnd
 
         if (drag.type === 'move') {
-          const d = drag.originalEnd - drag.originalStart
-          newStart = clamp(drag.originalStart + dt, 0, duration - d)
-          newEnd = newStart + d
+          const length = drag.originalEnd - drag.originalStart
+          newStart = clamp(drag.originalStart + delta, 0, Math.max(0, duration - length))
+          newEnd = newStart + length
         } else if (drag.type === 'resize-left') {
-          newStart = clamp(drag.originalStart + dt, 0, drag.originalEnd - MIN_DURATION)
-        } else if (drag.type === 'resize-right') {
-          newEnd = clamp(drag.originalEnd + dt, drag.originalStart + MIN_DURATION, duration)
+          newStart = clamp(drag.originalStart + delta, 0, drag.originalEnd - MIN_DURATION)
+        } else {
+          newEnd = clamp(drag.originalEnd + delta, drag.originalStart + MIN_DURATION, duration)
         }
 
         updateSubtitle(drag.subtitleId, { start: newStart, end: newEnd })
       })
     }
 
-    const onMouseUp = () => {
-      if (!dragRef.current) return
-      cancelAnimationFrame(animFrameRef.current)
-      dragRef.current = null
-      setDraggedId(null)
-    }
-
     window.addEventListener('mousemove', onMouseMove)
-    window.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('mouseup', endDrag)
+    window.addEventListener('blur', endDrag)
     return () => {
       window.removeEventListener('mousemove', onMouseMove)
-      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('mouseup', endDrag)
+      window.removeEventListener('blur', endDrag)
       cancelAnimationFrame(animFrameRef.current)
     }
-  }, [pps, subtitles, duration, updateSubtitle])
+  }, [duration, endDrag, pointerTime, subtitles, updateSubtitle])
 
-  // ─── Horizontal wheel scroll ──────────────────────────────────────────────
+  // Native overflow handles horizontal scrolling; shift+wheel is a convenience.
   const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
-    if (!containerRef.current) return
-    const scrollAmount = e.deltaX !== 0 ? e.deltaX : e.deltaY
-    if (scrollAmount !== 0) {
-      containerRef.current.scrollLeft += scrollAmount
+    const container = containerRef.current
+    if (!container) return
+    if (e.deltaX !== 0 || e.shiftKey) {
+      container.scrollLeft += e.deltaX !== 0 ? e.deltaX : e.deltaY
     }
   }, [])
 
@@ -236,99 +226,101 @@ export default function Timeline() {
       className="timeline-container select-none"
       ref={containerRef}
       onWheel={handleWheel}
+      onScroll={(e) => setScrollLeft(e.currentTarget.scrollLeft)}
+      onClick={handleTimelineClick}
     >
-      {/* Inner scrollable area */}
-      <div
-        style={{ width: totalWidth, position: 'relative' }}
-        onClick={handleTimelineClick}
-      >
+      <div className="timeline-canvas" style={{ width: totalWidth }}>
         {/* ─── Ruler ──────────────────────────────────────────────────────── */}
-        <div
-          className="timeline-ruler flex items-end overflow-hidden"
-          style={{ width: totalWidth }}
-        >
-          {rulerMarks.map(({ time, label, isMajor }) => (
+        <div className="timeline-ruler" aria-hidden="true">
+          {marks.map(({ time, label, isMajor }) => (
             <div
               key={time}
-              className="absolute flex flex-col items-center"
+              className="ruler-mark"
               style={{ left: time * pps }}
             >
-              <span className="text-[10px] text-text-disabled leading-none mb-0.5">
+              <span className={clsx('ruler-mark-label', isMajor && 'major')}>
                 {isMajor ? label : ''}
               </span>
-              <div
-                className={clsx(
-                  'w-px',
-                  isMajor ? 'h-3 bg-bg-border' : 'h-2 bg-bg-border/50'
-                )}
-              />
+              <span className={clsx('ruler-mark-tick', isMajor && 'major')} />
             </div>
           ))}
         </div>
 
-        {/* ─── Track ──────────────────────────────────────────────────────── */}
-        <div
-          className="timeline-track"
-          style={{ width: totalWidth }}
-        >
-          {sorted.map((sub) => {
-            const left = sub.start * pps
-            const width = Math.max((sub.end - sub.start) * pps, 4)
-            const isActive = activeSubtitle?.id === sub.id
-            const isSelected = selectedSubtitleId === sub.id
-            const isDragging = draggedId === sub.id
+        {/* ─── Caption track ──────────────────────────────────────────────── */}
+        <div className="timeline-tracks">
+          <div className="timeline-track" role="group" aria-label="Caption clips">
+            {marks.map(({ time, isMajor }) => (
+              <span
+                key={`grid-${time}`}
+                className={clsx('timeline-grid-line', isMajor && 'major')}
+                style={{ left: time * pps }}
+                aria-hidden="true"
+              />
+            ))}
 
-            return (
-              <div
-                key={sub.id}
-                className={clsx(
-                  'timeline-block',
-                  isActive && 'active',
-                  isSelected && 'selected',
-                  isDragging && 'opacity-90'
-                )}
-                style={{ left, width }}
-                onMouseDown={(e) => {
-                  e.stopPropagation()
-                  startDrag(e, sub, 'move')
-                  setCurrentTime(sub.start)
-                }}
-                role="button"
-                aria-label={`Subtitle: ${sub.text}`}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    selectSubtitle(sub.id)
+            {sorted.map((sub) => {
+              const left = clamp(sub.start * pps, 0, totalWidth)
+              const width = Math.min(
+                Math.max((sub.end - sub.start) * pps, 4),
+                Math.max(0, totalWidth - left)
+              )
+              const isActive = activeSubtitle?.id === sub.id
+              const isSelected = selectedSubtitleId === sub.id
+
+              return (
+                <div
+                  key={sub.id}
+                  className={clsx(
+                    'timeline-block',
+                    isActive && 'active',
+                    isSelected && 'selected',
+                    draggedId === sub.id && 'dragging'
+                  )}
+                  style={{ left, width }}
+                  onMouseDown={(e) => {
+                    startDrag(e, sub, 'move')
                     setCurrentTime(sub.start)
-                  }
-                }}
-              >
-                {/* Resize left */}
-                <div
-                  className="timeline-resize-handle timeline-resize-handle-left"
-                  onMouseDown={(e) => startDrag(e, sub, 'resize-left')}
-                />
-
-                {/* Label */}
-                <span className="timeline-block-label pointer-events-none">
-                  {sub.text}
-                </span>
-
-                {/* Resize right */}
-                <div
-                  className="timeline-resize-handle timeline-resize-handle-right"
-                  onMouseDown={(e) => startDrag(e, sub, 'resize-right')}
-                />
-              </div>
-            )
-          })}
+                  }}
+                  role="button"
+                  aria-label={`Subtitle: ${sub.text}`}
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      selectSubtitle(sub.id)
+                      setCurrentTime(sub.start)
+                    }
+                  }}
+                >
+                  <div
+                    className="timeline-resize-handle timeline-resize-handle-left"
+                    onMouseDown={(e) => startDrag(e, sub, 'resize-left')}
+                    aria-hidden="true"
+                  />
+                  <span className="timeline-block-label pointer-events-none">
+                    {sub.text}
+                  </span>
+                  <div
+                    className="timeline-resize-handle timeline-resize-handle-right"
+                    onMouseDown={(e) => startDrag(e, sub, 'resize-right')}
+                    aria-hidden="true"
+                  />
+                </div>
+              )
+            })}
+          </div>
+          <div className="timeline-grid" aria-hidden="true">
+            {marks.map(({ time, isMajor }) => (
+              <span
+                key={`canvas-grid-${time}`}
+                className={clsx('timeline-grid-line', isMajor && 'major')}
+                style={{ left: time * pps }}
+              />
+            ))}
+          </div>
         </div>
 
         {/* ─── Playhead ─────────────────────────────────────────────────── */}
-        <div
-          className="playhead"
-          style={{ left: playheadX, top: 0, bottom: 0, height: '100%' }}
-        />
+        <div className="playhead" style={{ left: playheadX }} aria-hidden="true" />
       </div>
     </div>
   )

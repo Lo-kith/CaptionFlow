@@ -3,13 +3,9 @@
 import { create } from 'zustand'
 import { SubtitleSegment, SubtitleStyle, DEFAULT_SUBTITLE_STYLE } from '@/types/subtitle'
 import { VideoMetadata } from '@/types/video'
-import {
-  splitSubtitle,
-  mergeSubtitles,
-  generateSubtitleId,
-  sortSubtitles,
-  clamp,
-} from '@/lib/subtitles/utils'
+import { cloneStyle, getPreset } from '@/lib/captionPresets'
+import { generateSubtitleId, mergeSubtitles, sortSubtitles, splitSubtitle } from '@/lib/subtitles/utils'
+import { calculateFitZoom, clampZoom } from '@/lib/timeline/geometry'
 
 const MAX_HISTORY = 50
 
@@ -34,9 +30,13 @@ export interface EditorState {
 
   // Timeline
   zoom: number // pixels per second
+  timelineViewportWidth: number
 
   // Style
   style: SubtitleStyle
+  /** Snapshot of the applied preset (or the default style). Never mutated. */
+  baseStyle: SubtitleStyle
+  activePresetId: string | null
 
   // History for undo/redo
   history: SubtitleSegment[][]
@@ -70,9 +70,13 @@ export interface EditorActions {
   // Timeline
   setZoom: (zoom: number) => void
   zoomOut: (factor: number) => void
+  setTimelineViewportWidth: (width: number) => void
+  fitTimelineToWidth: () => void
 
   // Style
   updateStyle: (changes: Partial<SubtitleStyle>) => void
+  applyPreset: (id: string) => void
+  resetPreset: () => void
 
   // History
   undo: () => void
@@ -89,11 +93,14 @@ const initialState: EditorState = {
   video: null,
   subtitles: [],
   selectedSubtitleId: null,
-  currentTime: 0,
   isPlaying: false,
   duration: 0,
+  currentTime: 0,
   zoom: 100,
-  style: DEFAULT_SUBTITLE_STYLE,
+  timelineViewportWidth: 0,
+  style: cloneStyle(DEFAULT_SUBTITLE_STYLE),
+  baseStyle: cloneStyle(DEFAULT_SUBTITLE_STYLE),
+  activePresetId: null,
   history: [],
   historyIndex: -1,
   isExporting: false,
@@ -206,15 +213,39 @@ export const useEditorStore = create<EditorState & EditorActions>((set, get) => 
 
   // ─── Timeline ─────────────────────────────────────────────────────────────
 
-  setZoom: (zoom) => set({ zoom: clamp(zoom, 20, 500) }),
+  setZoom: (zoom) => set({ zoom: clampZoom(zoom) }),
 
   zoomOut: (factor) =>
-    set((state) => ({ zoom: clamp(state.zoom * factor, 20, 500) })),
+    set((state) => ({ zoom: clampZoom(state.zoom * factor) })),
+
+  setTimelineViewportWidth: (width) =>
+    set((state) => {
+      const rounded = Math.round(width)
+      return state.timelineViewportWidth === rounded
+        ? state
+        : { timelineViewportWidth: rounded }
+    }),
+
+  fitTimelineToWidth: () =>
+    set((state) => ({
+      zoom: calculateFitZoom(state.timelineViewportWidth, state.duration),
+    })),
 
   // ─── Style ────────────────────────────────────────────────────────────────
 
   updateStyle: (changes) =>
     set((state) => ({ style: { ...state.style, ...changes } })),
+
+  applyPreset: (id) => {
+    const preset = getPreset(id)
+    if (!preset) return
+    const applied = cloneStyle(preset.config)
+    // The preset object itself is frozen; only the store holds a mutable copy.
+    set({ style: applied, baseStyle: cloneStyle(preset.config), activePresetId: preset.id })
+  },
+
+  resetPreset: () =>
+    set((state) => ({ style: cloneStyle(state.baseStyle) })),
 
   // ─── History ──────────────────────────────────────────────────────────────
 
@@ -241,6 +272,8 @@ export const useEditorStore = create<EditorState & EditorActions>((set, get) => 
 
   reset: () => set(initialState),
 }))
+
+
 
 /**
  * Push a new state to history, truncating any redo branch.

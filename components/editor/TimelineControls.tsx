@@ -3,37 +3,21 @@
 import { ZoomIn, ZoomOut, Scissors, Undo2, Redo2, Maximize2 } from 'lucide-react'
 import { useEditorStore } from '@/store/editorStore'
 import { formatTimeShort } from '@/lib/subtitles/utils'
-import { useCallback } from 'react'
-
-const MIN_ZOOM = 20
-const MAX_ZOOM = 500
-const TIMELINE_PADDING = 40
+import { MAX_ZOOM, MIN_ZOOM } from '@/lib/timeline/geometry'
 
 export default function TimelineControls() {
-  const {
-    zoom,
-    setZoom,
-    currentTime,
-    duration,
-    selectedSubtitleId,
-    subtitles,
-    splitSubtitleAtTime,
-    undo,
-    redo,
-    historyIndex,
-    history,
-  } = useEditorStore()
-
-  const fitToWidth = useCallback(() => {
-    const container = document.querySelector('.timeline-container') as HTMLElement | null
-    if (!container || !duration || duration <= 0) return
-    const viewportWidth = container.clientWidth
-    if (viewportWidth <= 0) return
-    const targetZoom = (viewportWidth - TIMELINE_PADDING) / duration
-    const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, targetZoom))
-    setZoom(clamped)
-    container.scrollLeft = 0
-  }, [duration, setZoom])
+  const zoom = useEditorStore((state) => state.zoom)
+  const setZoom = useEditorStore((state) => state.setZoom)
+  const fitTimelineToWidth = useEditorStore((state) => state.fitTimelineToWidth)
+  const currentTime = useEditorStore((state) => state.currentTime)
+  const duration = useEditorStore((state) => state.duration)
+  const selectedSubtitleId = useEditorStore((state) => state.selectedSubtitleId)
+  const subtitles = useEditorStore((state) => state.subtitles)
+  const splitSubtitleAtTime = useEditorStore((state) => state.splitSubtitleAtTime)
+  const undo = useEditorStore((state) => state.undo)
+  const redo = useEditorStore((state) => state.redo)
+  const historyIndex = useEditorStore((state) => state.historyIndex)
+  const history = useEditorStore((state) => state.history)
 
   const canUndo = historyIndex > 0
   const canRedo = historyIndex < history.length - 1
@@ -45,7 +29,7 @@ export default function TimelineControls() {
   })()
 
   return (
-    <div className="flex items-center justify-between px-3 py-1.5 border-b border-bg-border bg-bg-secondary flex-shrink-0">
+    <div className="timeline-controls flex items-center justify-between px-3 py-1.5 border-b border-bg-border bg-bg-secondary flex-shrink-0">
       {/* Left: time info */}
       <div className="flex items-center gap-3">
         <span className="text-xs font-mono text-text-muted">
@@ -100,7 +84,7 @@ export default function TimelineControls() {
       <div className="flex items-center gap-2">
         <button
           className="btn btn-ghost p-1.5"
-          onClick={fitToWidth}
+          onClick={fitTimelineToWidth}
           aria-label="Fit to width"
           title="Fit to width"
         >
@@ -109,6 +93,7 @@ export default function TimelineControls() {
         <button
           className="btn btn-ghost p-1.5"
           onClick={() => setZoom(zoom / 1.5)}
+          disabled={zoom <= MIN_ZOOM}
           aria-label="Zoom out"
           title="Zoom out"
         >
@@ -120,6 +105,7 @@ export default function TimelineControls() {
         <button
           className="btn btn-ghost p-1.5"
           onClick={() => setZoom(zoom * 1.5)}
+          disabled={zoom >= MAX_ZOOM}
           aria-label="Zoom in"
           title="Zoom in"
         >

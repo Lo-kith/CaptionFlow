@@ -138,7 +138,7 @@ export default function EditorPage() {
       </div>
 
       {/* ─── Timeline ─────────────────────────────────────────────────────── */}
-      <div className="flex flex-col min-h-0">
+      <div className="timeline-panel">
         <TimelineControls />
         <Timeline />
       </div>

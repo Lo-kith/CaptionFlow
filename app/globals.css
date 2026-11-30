@@ -45,7 +45,7 @@ body {
 /* ─── Focus States ────────────────────────────────────────────────────────── */
 
 :focus-visible {
-  outline: 2px solid #6366f1;
+  outline: 2px solid #f97316;
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -53,7 +53,7 @@ body {
 /* ─── Selection ───────────────────────────────────────────────────────────── */
 
 ::selection {
-  background: rgba(99, 102, 241, 0.3);
+  background: rgba(249, 115, 22, 0.3);
 }
 
 /* ─── Typography ──────────────────────────────────────────────────────────── */
@@ -67,23 +67,39 @@ h1, h2, h3, h4, h5, h6 {
 
 .editor-layout {
   display: grid;
-  grid-template-rows: 56px 1fr 240px;
-  grid-template-columns: 1fr;
+  grid-template-rows: 56px minmax(0, 1fr) minmax(180px, 240px);
+  grid-template-columns: minmax(0, 1fr);
   height: 100vh;
+  min-width: 0;
   overflow: hidden;
 }
 
 .editor-main {
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: minmax(0, 1fr) 360px;
   min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.timeline-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
   overflow: hidden;
 }
 
 @media (max-width: 1024px) {
   .editor-main {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-height: 700px) {
+  .editor-layout {
+    grid-template-rows: 56px minmax(0, 1fr) 180px;
   }
 }
 
@@ -135,10 +151,20 @@ h1, h2, h3, h4, h5, h6 {
 
 /* ─── Timeline ────────────────────────────────────────────────────────────── */
 
+.timeline-controls {
+  min-height: 34px;
+}
+
+/* The scroll viewport fills the timeline row instead of collapsing to its
+   content height. This is the root fix for the empty gap under the track. */
 .timeline-container {
   position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
+  overscroll-behavior-x: contain;
   background: #111114;
   border-top: 1px solid #2a2a30;
 }
@@ -154,59 +180,140 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 4px;
 }
 .timeline-container::-webkit-scrollbar-thumb:hover {
-  background: #6366f1;
+  background: #f97316;
+}
+
+.timeline-canvas {
+  position: relative;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .timeline-ruler {
-  position: sticky;
-  top: 0;
+  position: relative;
+  flex: 0 0 28px;
+  height: 28px;
   z-index: 10;
   background: #111114;
   border-bottom: 1px solid #2a2a30;
-  height: 28px;
+}
+
+.ruler-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+
+.ruler-mark-label {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+  color: #4a4a58;
+}
+
+.ruler-mark-label.major {
+  color: #9b9ba8;
+}
+
+.ruler-mark-tick {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.ruler-mark-tick.major {
+  height: 11px;
+  background: #3b3b44;
+}
+
+.timeline-tracks {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .timeline-track {
   position: relative;
-  height: 56px;
-  margin: 8px 0;
+  flex: 0 0 72px;
+  height: 72px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.012);
+  border-bottom: 1px solid #222227;
+}
+
+.timeline-grid {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.timeline-grid-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.035);
+  pointer-events: none;
+}
+
+.timeline-grid-line.major {
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .timeline-block {
   position: absolute;
-  height: 100%;
+  top: 8px;
+  bottom: 8px;
+  height: auto;
   border-radius: 4px;
-  border: 1px solid rgba(99, 102, 241, 0.4);
-  background: rgba(99, 102, 241, 0.2);
+  border: 1px solid rgba(249, 115, 22, 0.4);
+  background: rgba(249, 115, 22, 0.2);
   cursor: pointer;
   user-select: none;
   display: flex;
   align-items: center;
   overflow: hidden;
   min-width: 4px;
-  transition: background 0.1s;
+  transition: background 0.1s, border-color 0.1s;
+  z-index: 2;
 }
 
 .timeline-block:hover {
-  background: rgba(99, 102, 241, 0.35);
-  border-color: rgba(99, 102, 241, 0.7);
+  background: rgba(249, 115, 22, 0.35);
+  border-color: rgba(249, 115, 22, 0.7);
 }
 
 .timeline-block.active {
-  background: rgba(99, 102, 241, 0.5);
-  border-color: #6366f1;
+  background: rgba(249, 115, 22, 0.5);
+  border-color: #f97316;
 }
 
 .timeline-block.selected {
-  border-color: #818cf8;
-  background: rgba(99, 102, 241, 0.45);
-  box-shadow: 0 0 0 1px #6366f1;
+  border-color: #fb923c;
+  background: rgba(249, 115, 22, 0.45);
+  box-shadow: 0 0 0 1px #f97316;
+}
+
+.timeline-block.dragging {
+  opacity: 0.9;
+  cursor: grabbing;
 }
 
 .timeline-block-label {
   padding: 0 8px;
   font-size: 11px;
-  color: #c7d2fe;
+  color: #ffedd5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -252,6 +359,127 @@ h1, h2, h3, h4, h5, h6 {
   transform: rotate(180deg);
 }
 
+/* ─── Caption Style Presets ────────────────────────────────────────────────── */
+
+.preset-panel {
+  scrollbar-gutter: stable;
+}
+
+.preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  height: 86px;
+  padding: 8px;
+  text-align: left;
+  border: 1px solid #2a2a30;
+  border-radius: 8px;
+  background: #1a1a1e;
+  color: #f1f1f3;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.preset-card:hover {
+  border-color: rgba(249, 115, 22, 0.55);
+  background: #1f1f24;
+}
+
+.preset-card.selected {
+  border-color: #f97316;
+  background: rgba(249, 115, 22, 0.08);
+}
+
+.preset-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.preset-card-name {
+  font-size: 11px;
+  font-weight: 600;
+  color: #f1f1f3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-card-edited {
+  flex-shrink: 0;
+  font-size: 9px;
+  color: #fb923c;
+}
+
+.preset-card-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 44px;
+  overflow: hidden;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: #141416;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.preset-card-preview .caption-text-box,
+.preset-card-preview > span {
+  font-size: inherit;
+}
+
+.preset-reset-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border: 1px solid #2a2a30;
+  border-radius: 5px;
+  background: transparent;
+  color: #9b9ba8;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.preset-reset-button:hover:not(:disabled) {
+  border-color: #f97316;
+  color: #f97316;
+}
+
+.preset-reset-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.segment-toggle {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid #2a2a30;
+  border-radius: 6px;
+  background: transparent;
+  color: #9b9ba8;
+  font-size: 12px;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.segment-toggle:hover {
+  border-color: rgba(249, 115, 22, 0.5);
+}
+
+.segment-toggle.active {
+  border-color: #f97316;
+  background: rgba(249, 115, 22, 0.12);
+  color: #fb923c;
+}
+
 /* ─── Subtitle Editor ─────────────────────────────────────────────────────── */
 
 .subtitle-row {
@@ -264,12 +492,12 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .subtitle-row.active {
-  background: rgba(99, 102, 241, 0.08);
-  border-left: 2px solid #6366f1;
+  background: rgba(249, 115, 22, 0.08);
+  border-left: 2px solid #f97316;
 }
 
 .subtitle-row.selected {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(249, 115, 22, 0.12);
 }
 
 /* ─── Upload Zone ─────────────────────────────────────────────────────────── */
@@ -283,8 +511,8 @@ h1, h2, h3, h4, h5, h6 {
 
 .upload-zone:hover,
 .upload-zone.dragging {
-  border-color: #6366f1;
-  background: rgba(99, 102, 241, 0.05);
+  border-color: #f97316;
+  background: rgba(249, 115, 22, 0.05);
 }
 
 /* ─── Buttons ─────────────────────────────────────────────────────────────── */
@@ -309,13 +537,13 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .btn-primary {
-  background: #6366f1;
+  background: #f97316;
   color: #fff;
-  border-color: #6366f1;
+  border-color: #f97316;
 }
 .btn-primary:hover:not(:disabled) {
-  background: #818cf8;
-  border-color: #818cf8;
+  background: #fb923c;
+  border-color: #fb923c;
 }
 
 .btn-secondary {
@@ -363,7 +591,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .input:focus {
-  border-color: #6366f1;
+  border-color: #f97316;
 }
 
 .input::placeholder {
@@ -400,7 +628,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .progress-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #6366f1, #818cf8);
+  background: #f97316;
   border-radius: 2px;
   transition: width 0.3s ease;
 }

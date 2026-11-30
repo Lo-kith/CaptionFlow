@@ -18,10 +18,10 @@ module.exports = {
           border: '#2a2a30',
         },
         accent: {
-          DEFAULT: '#6366f1',
-          hover: '#818cf8',
-          muted: '#4338ca',
-          subtle: 'rgba(99,102,241,0.12)',
+          DEFAULT: '#f97316',
+          hover: '#fb923c',
+          muted: '#c2410c',
+          subtle: 'rgba(249,115,22,0.12)',
         },
         text: {
           primary: '#f1f1f3',
@@ -32,9 +32,9 @@ module.exports = {
         timeline: {
           bg: '#111114',
           track: '#1a1a1e',
-          block: '#3b3bf0',
-          blockActive: '#6366f1',
-          blockHover: '#4f52e0',
+          block: '#ea580c',
+          blockActive: '#f97316',
+          blockHover: '#fb923c',
           ruler: '#2a2a30',
         },
         status: {

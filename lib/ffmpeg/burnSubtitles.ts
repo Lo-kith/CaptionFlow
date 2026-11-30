@@ -85,7 +85,7 @@ function buildFontStyle(style: SubtitleStyle): string {
   }
 
   const textColorASS = colorHexToASS(style.color)
-  const outlineColorASS = colorHexToASS(style.outlineColor)
+  const outlineColorASS = colorHexToASS(style.strokeColor || style.outlineColor)
   const opacity = Math.round((100 - style.backgroundOpacity) * 2.55).toString(16).padStart(2, '0').toUpperCase()
   const bgColorHex = style.backgroundColor.slice(1)
   const bgR = bgColorHex.slice(0, 2)
@@ -93,15 +93,24 @@ function buildFontStyle(style: SubtitleStyle): string {
   const bgB = bgColorHex.slice(4, 6)
   const backColorASS = `&H${opacity}${bgB}${bgG}${bgR}`
 
+  const strokeWidth = Math.max(0, style.strokeWidth ?? 0)
+  const outlineWidth = strokeWidth > 0
+    ? Math.max(1, Math.round(strokeWidth))
+    : style.outline ? 2 : 0
+
   const parts = [
     `FontName=${style.fontFamily}`,
     `FontSize=${style.fontSize}`,
     `Bold=${style.fontWeight === 'bold' ? '1' : '0'}`,
+    `Italic=${style.fontStyle === 'italic' ? '1' : '0'}`,
     `PrimaryColour=${textColorASS}`,
     `OutlineColour=${outlineColorASS}`,
     `BackColour=${backColorASS}`,
-    `Outline=${style.outline ? '2' : '0'}`,
-    `Shadow=0`,
+    `Outline=${outlineWidth}`,
+    `Shadow=${style.shadow ? 1 : 0}`,
+    `Spacing=${Math.max(0, Math.round(style.letterSpacing ?? 0))}`,
+    // BorderStyle 3 gives the caption an opaque box, matching boxed presets.
+    `BorderStyle=${style.backgroundOpacity > 0 ? 3 : 1}`,
     `MarginV=20`,
     positionMap[style.position] ?? 'Alignment=2',
   ]
